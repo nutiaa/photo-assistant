@@ -180,7 +180,11 @@ export function createApplication({
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
-  createApplication({ port }).listen(port, "0.0.0.0", () =>
-    console.log(`http://127.0.0.1:${port}`),
-  );
+  const server = createApplication({ port });
+  server.listen(port, "0.0.0.0", () => console.log(`http://127.0.0.1:${port}`));
+  for (const signal of ["SIGTERM", "SIGINT"])
+    process.once(signal, () => {
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(1), 15000).unref();
+    });
 }
