@@ -1,0 +1,6 @@
+Демонстрационные фотообложки сохранены с Unsplash:
+flowers.jpg — https://images.unsplash.com/photo-1520763185298-1b434c919102
+portrait.jpg — https://images.unsplash.com/photo-1534528741775-53994a69daeb
+forest.jpg — https://images.unsplash.com/photo-1441974231531-c6227db76b6e
+Приложение загружает их из assets/ без сетевых запросов к Unsplash.
+Пользовательские фотографии остаются в localStorage браузера.
