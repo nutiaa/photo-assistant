@@ -1,0 +1,80 @@
+name: Test, build and deploy
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run audit:source
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Build deployment image
+        run: docker build --tag photo-assistant:verified .
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-report
+          path: playwright-report/
+          retention-days: 7
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy tested commit
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          REVISION: ${{ github.sha }}
+        run: |
+          test -n "$DEPLOY_HOOK" || { echo 'Configure RENDER_DEPLOY_HOOK in repository secrets.'; exit 1; }
+          curl --fail --silent --show-error --get "$DEPLOY_HOOK" --data-urlencode "ref=$REVISION" --output /dev/null
+      - name: Verify published revision and HTTPS smoke
+        env:
+          APP_URL: ${{ vars.PUBLIC_APP_URL }}
+          REVISION: ${{ github.sha }}
+        run: |
+          python3 - <<'PYTHON'
+          import os, time, json, urllib.request, urllib.error
+          url = os.environ['APP_URL'].rstrip('/')
+          if not url.startswith('https://'):
+              raise SystemExit('Configure PUBLIC_APP_URL with an HTTPS address.')
+          for attempt in range(60):
+              try:
+                  with urllib.request.urlopen(url + '/api/health', timeout=15) as response:
+                      health = json.load(response)
+                  if health.get('revision') == os.environ['REVISION']:
+                      break
+              except Exception:
+                  pass
+              time.sleep(10)
+          else:
+              raise SystemExit('The tested commit was not published within 10 minutes.')
+          with urllib.request.urlopen(url, timeout=15) as response:
+              assert response.status == 200
+          try:
+              urllib.request.urlopen(url + '/api/collection', timeout=15)
+          except urllib.error.HTTPError as error:
+              assert error.code == 401
+          else:
+              raise SystemExit('Private collection was accessible without authentication.')
+          print('The tested commit is live over HTTPS; unauthenticated access denied.')
+          PYTHON
