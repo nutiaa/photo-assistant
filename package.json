@@ -2,16 +2,26 @@
   "name": "photo-assistant",
   "version": "1.0.0",
   "description": "Ассистент фотографа — идеи, референсы, съёмки и подготовка",
-  "main": "index.js",
   "scripts": {
-    "start": "node server.cjs",
-    "build": "node scripts/build.cjs"
+    "start": "node server/index.js",
+    "build": "node scripts/build.cjs",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "playwright test",
+    "check": "node scripts/check.mjs",
+    "audit:source": "node scripts/audit-source.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
     "bootstrap": "5.3.8"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "prettier": "3.6.2"
   }
 }

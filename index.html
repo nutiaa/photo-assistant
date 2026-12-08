@@ -1,29 +1,520 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f5f1e8"><title>Ассистент фотографа</title><link rel="stylesheet" href="vendor/bootstrap.min.css"><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
-<body><section id="auth-screen" class="auth-shell" aria-labelledby="auth-title">
-<div class="auth-story"><a class="brand" href="#"><span class="brand-mark">✧</span> АССИСТЕНТ ФОТОГРАФА</a><div class="auth-story-copy"><p class="eyebrow">ТВОЁ МЕСТО ДЛЯ ВДОХНОВЕНИЯ</p><h1>Хорошие кадры<br>начинаются<br><em>с маленькой идеи.</em></h1><p>Собери свет, настроение и планы.<br>И оставь больше места творчеству.</p></div><span class="auth-caption">ЛОВИ МОМЕНТ. ОСТАЛЬНОЕ СОХРАНИМ.</span></div>
-<div class="auth-card"><span class="login-flower" aria-hidden="true">✧</span><p class="eyebrow">СНОВА ВДОХНОВЛЯТЬСЯ</p><h2 id="auth-title">Твои идеи<br><em>уже ждут.</em></h2><p class="auth-intro">Войди в своё творческое пространство.</p>
-<form id="login-form"><label for="login-email">Электронная почта</label><input class="form-control" id="login-email" name="email" type="email" autocomplete="username" placeholder="photo@example.com" required maxlength="120"><label for="login-password">Пароль</label><input class="form-control" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Демонстрационный пароль" required maxlength="128"><p id="login-error" class="login-error" role="alert"></p><button class="btn primary wide" type="submit">Войти в пространство →</button></form>
-<div class="demo-note"><strong>Демонстрационный вход</strong><p>Почта: photo@example.com<br>Пароль: demo1234</p><button id="fill-demo" class="btn" type="button">Подставить демоданные</button><small>Учебный прототип без настоящего аккаунта.<br>Используй только указанные демоданные.</small></div></div></section><main id="workspace" class="shell" hidden><header class="top"><a href="#" class="brand"><span class="brand-mark">✧</span> АССИСТЕНТ ФОТОГРАФА</a><div class="account"><span class="avatar" aria-hidden="true">Ф</span><span id="account-name">Фотограф</span><button id="logout" type="button" class="btn">Выйти →</button></div><button id="add-top" class="btn round" aria-label="Добавить идею">＋</button></header>
-<section class="hero"><div><p class="eyebrow">ЛИЧНЫЙ ДНЕВНИК ФОТОГРАФА / ВЫПУСК 01</p><h1>Место для<br><em>твоего взгляда.</em><span class="spark">✧</span></h1><p class="intro">Коллекционируй свет. Планируй съёмки.<br>Делай привычное немного необычным.</p></div><aside class="quote"><span>ПОЛЕВЫЕ ЗАМЕТКИ / 01</span><p>Смотри<br><em>внимательнее.</em></p><span>КРАСОТА ПРЯЧЕТСЯ В ДЕТАЛЯХ</span></aside></section>
-<nav class="tabs" aria-label="Разделы"><button data-tab="ideas" class="btn active">Вдохновение <span id="total">0</span></button><button class="btn" data-tab="shoots">Съёмки <span id="shoot-total">0</span></button><button class="btn" data-tab="checklist">Подготовка</button><button class="btn" data-tab="cost">Стоимость</button><button class="btn" data-tab="locations">Локации</button><button class="btn" data-tab="brief">Творческое задание</button></nav>
-<section id="ideas-panel" tabindex="-1"><div class="toolbar"><h2>Доска <em>вдохновения</em></h2><div class="tools"><input class="form-control" id="search" type="search" placeholder="Найти ту самую идею…" aria-label="Поиск идей"><button class="btn" id="favorite-filter" aria-pressed="false">♡ Избранное</button><button class="btn primary" id="add-idea">＋ Новая идея</button></div></div><div id="filters" class="filters" aria-label="Фильтры по тегам"></div><div id="ideas" class="grid"></div></section>
-<section id="shoots-panel" hidden><div class="toolbar"><h2>Планы, которые<br><em>станут кадрами.</em></h2><button id="add-shoot" class="btn primary">＋ Запланировать съёмку</button></div><div id="shoots" class="grid"></div></section>
-<section id="checklist-panel" hidden><div class="toolbar"><h2>Всё с собой.<br><em>Голова свободна.</em></h2><button class="btn" id="reset-checklist">Снять все отметки</button></div><div class="check-card"><div class="check-heading"><p>Перед выходом из дома</p><span id="progress"></span></div><progress id="progress-bar" value="0" max="1"></progress><div id="checklist"></div><form id="task-form" class="task-form"><input class="form-control" name="task" placeholder="Что ещё нужно взять?" maxlength="120" required aria-label="Новый пункт"><button class="btn primary">＋ Добавить</button></form></div></section>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f1e8" />
+    <title>Ассистент фотографа</title>
+    <link rel="stylesheet" href="vendor/bootstrap.min.css" />
+    <link rel="stylesheet" href="src/styles/components.css" />
+    <link rel="stylesheet" href="src/styles/theme.css" />
+    <script type="module" src="src/main.js"></script>
+  </head>
+  <body>
+    <section id="auth-screen" class="auth-shell" aria-labelledby="auth-title">
+      <div class="auth-story">
+        <a class="brand" href="#"
+          ><span class="brand-mark">✧</span> АССИСТЕНТ ФОТОГРАФА</a
+        >
+        <div class="auth-story-copy">
+          <p class="eyebrow">ТВОЁ МЕСТО ДЛЯ ВДОХНОВЕНИЯ</p>
+          <h1>Хорошие кадры<br />начинаются<br /><em>с маленькой идеи.</em></h1>
+          <p>
+            Собери свет, настроение и планы.<br />И оставь больше места
+            творчеству.
+          </p>
+        </div>
+        <span class="auth-caption">ЛОВИ МОМЕНТ. ОСТАЛЬНОЕ СОХРАНИМ.</span>
+      </div>
+      <div class="auth-card">
+        <span class="login-flower" aria-hidden="true">✧</span>
+        <p class="eyebrow">СНОВА ВДОХНОВЛЯТЬСЯ</p>
+        <h2 id="auth-title">Твои идеи<br /><em>уже ждут.</em></h2>
+        <p class="auth-intro">Войди в своё творческое пространство.</p>
+        <div class="auth-modes">
+          <button type="button" class="btn" id="mode-login" aria-pressed="true">
+            Войти</button
+          ><button
+            type="button"
+            class="btn"
+            id="mode-register"
+            aria-pressed="false"
+          >
+            Создать аккаунт
+          </button>
+        </div>
+        <form id="login-form">
+          <label id="register-name-label" hidden
+            >Как тебя зовут?<input
+              class="form-control"
+              id="register-name"
+              name="name"
+              minlength="2"
+              maxlength="60"
+              autocomplete="name" /></label
+          ><label for="login-email">Электронная почта</label
+          ><input
+            class="form-control"
+            id="login-email"
+            name="email"
+            type="email"
+            autocomplete="username"
+            placeholder="name@example.com"
+            required
+            maxlength="120"
+          /><label for="login-password">Пароль</label
+          ><input
+            class="form-control"
+            id="login-password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Твой пароль"
+            required
+            maxlength="128"
+            minlength="10"
+          />
+          <p id="login-error" class="login-error" role="alert"></p>
+          <button class="btn primary wide" type="submit">
+            Войти в пространство →
+          </button>
+        </form>
+        <div class="demo-note">
+          <p>
+            Настоящий аккаунт. Пароль — от 10 символов.<br />Твои записи
+            хранятся на сервере и доступны только после входа.
+          </p>
+        </div>
+      </div>
+    </section>
+    <main id="workspace" class="shell" hidden>
+      <header class="top">
+        <a href="#" class="brand"
+          ><span class="brand-mark">✧</span> АССИСТЕНТ ФОТОГРАФА</a
+        >
+        <div class="account">
+          <span class="avatar" aria-hidden="true">Ф</span
+          ><span id="account-name">Фотограф</span
+          ><button id="logout" type="button" class="btn">Выйти →</button>
+        </div>
+        <button id="add-top" class="btn round" aria-label="Добавить идею">
+          ＋
+        </button>
+      </header>
+      <section class="hero">
+        <div>
+          <p class="eyebrow">ЛИЧНЫЙ ДНЕВНИК ФОТОГРАФА / ВЫПУСК 01</p>
+          <h1>
+            Место для<br /><em>твоего взгляда.</em><span class="spark">✧</span>
+          </h1>
+          <p class="intro">
+            Коллекционируй свет. Планируй съёмки.<br />Делай привычное немного
+            необычным.
+          </p>
+        </div>
+        <aside class="quote">
+          <span>ПОЛЕВЫЕ ЗАМЕТКИ / 01</span>
+          <p>Смотри<br /><em>внимательнее.</em></p>
+          <span>КРАСОТА ПРЯЧЕТСЯ В ДЕТАЛЯХ</span>
+        </aside>
+      </section>
+      <nav class="tabs" aria-label="Разделы">
+        <button data-tab="ideas" class="btn active">
+          Вдохновение <span id="total">0</span></button
+        ><button class="btn" data-tab="shoots">
+          Съёмки <span id="shoot-total">0</span></button
+        ><button class="btn" data-tab="checklist">Подготовка</button
+        ><button class="btn" data-tab="cost">Стоимость</button
+        ><button class="btn" data-tab="locations">Локации</button
+        ><button class="btn" data-tab="brief">Творческое задание</button>
+      </nav>
+      <section id="ideas-panel" tabindex="-1">
+        <div class="toolbar">
+          <h2>Доска <em>вдохновения</em></h2>
+          <div class="tools">
+            <input
+              class="form-control"
+              id="search"
+              type="search"
+              placeholder="Найти ту самую идею…"
+              aria-label="Поиск идей"
+            /><button class="btn" id="favorite-filter" aria-pressed="false">
+              ♡ Избранное</button
+            ><button class="btn primary" id="add-idea">＋ Новая идея</button>
+          </div>
+        </div>
+        <div id="filters" class="filters" aria-label="Фильтры по тегам"></div>
+        <div id="ideas" class="grid"></div>
+      </section>
+      <section id="shoots-panel" hidden>
+        <div class="toolbar">
+          <h2>Планы, которые<br /><em>станут кадрами.</em></h2>
+          <button id="add-shoot" class="btn primary">
+            ＋ Запланировать съёмку
+          </button>
+        </div>
+        <div id="shoots" class="grid"></div>
+      </section>
+      <section id="checklist-panel" hidden>
+        <div class="toolbar">
+          <h2>Всё с собой.<br /><em>Голова свободна.</em></h2>
+          <button class="btn" id="reset-checklist">Снять все отметки</button>
+        </div>
+        <div class="check-card">
+          <div class="check-heading">
+            <p>Перед выходом из дома</p>
+            <span id="progress"></span>
+          </div>
+          <progress id="progress-bar" value="0" max="1"></progress>
+          <div id="checklist"></div>
+          <form id="task-form" class="task-form">
+            <input
+              class="form-control"
+              name="task"
+              placeholder="Что ещё нужно взять?"
+              maxlength="120"
+              required
+              aria-label="Новый пункт"
+            /><button class="btn primary">＋ Добавить</button>
+          </form>
+        </div>
+      </section>
 
-<section id="cost-panel" hidden><div class="toolbar"><div><p class="eyebrow">ПЛАНИРУЙ БЕЗ ДОГАДОК</p><h2>Сколько стоит <em>твоя работа?</em></h2></div></div>
-<div class="cost-layout"><form id="cost-form" class="paper-panel"><p class="section-label">01 / СЪЁМКА И РАСХОДЫ</p><div class="field-grid">
-<label>Длительность, ч<input class="form-control" name="hours" type="number" min="0" max="1000" step="0.5" value="2" required></label>
-<label>Ставка, ₽/ч<input class="form-control" name="rate" type="number" min="0" max="10000000" step="1" value="3500" required></label>
-<label>Студия, ₽<input class="form-control" name="studio" type="number" min="0" max="10000000" step="1" value="0" required></label>
-<label>Дорога, ₽<input class="form-control" name="travel" type="number" min="0" max="10000000" step="1" value="0" required></label>
-<label>Аренда техники, ₽<input class="form-control" name="gear" type="number" min="0" max="10000000" step="1" value="0" required></label>
-<label>Количество фото<input class="form-control" name="photos" type="number" min="0" max="100000" step="1" value="20" required></label>
-<label>Ретушь, ₽/фото<input class="form-control" name="retouch" type="number" min="0" max="10000000" step="1" value="150" required></label>
-<label>Скидка, %<input class="form-control" name="discount" type="number" min="0" max="100" step="0.1" value="0" required></label></div><p id="cost-error" class="login-error" role="alert"></p><button type="submit" class="btn primary">Сохранить расчёт →</button><p class="hint">Последний сохранённый расчёт останется после перезагрузки.</p></form>
-<aside class="cost-summary paper-panel" aria-label="Смета"><span class="paper-star" aria-hidden="true"></span><p class="eyebrow">ТВОЯ СМЕТА</p><h3>За кадром —<br><em>твоя работа.</em></h3><dl id="cost-breakdown"></dl><div class="cost-total"><span>Итого</span><output id="cost-total" aria-live="polite">10 000 ₽</output></div><p class="hint">Предварительный расчёт в рублях. Налоги и дополнительные расходы не включены автоматически.</p></aside></div></section>
-<section id="locations-panel" hidden><div class="toolbar"><div><p class="eyebrow">МЕСТА, В КОТОРЫЕ ХОЧЕТСЯ ВЕРНУТЬСЯ</p><h2>Твой атлас <em>локаций</em></h2></div><button id="add-location" class="btn primary">＋ Сохранить место</button></div><div class="location-tools"><input id="location-search" class="form-control" type="search" placeholder="Название, адрес, свет…" aria-label="Поиск локаций"><select id="location-filter" class="form-select" aria-label="Тип локации"><option value="">Все места</option><option>Природа</option><option>Город</option><option>Студия</option><option>Интерьер</option></select></div><div id="locations" class="grid"></div></section>
-<section id="brief-panel" hidden><div class="toolbar"><div><p class="eyebrow">НЕ ЖДИ ВДОХНОВЕНИЯ — ПОПРОБУЙ</p><h2>Маленький <em>творческий вызов</em></h2></div></div><div class="brief-layout"><form id="brief-form" class="brief-controls"><label>Что хочется снимать?<select class="form-select" id="brief-genre"><option>Любой жанр</option><option>Портрет</option><option>Предметы</option><option>Прогулка</option></select></label><button class="btn primary" type="submit">Придумать задание ✧</button><p class="hint">Случайное сочетание темы, света и ограничения. Работает без AI и интернета.</p></form><article id="brief-result" class="brief-paper" aria-live="polite"><span class="paper-star" aria-hidden="true"></span><p class="eyebrow">ПУСТОЙ ЛИСТ — ТОЖЕ НАЧАЛО</p><h3>А что, <em>если…</em></h3><p>Выбери жанр и получи небольшое задание для следующей съёмки.</p></article></div></section>
-<footer><span>Для всего, что однажды станет кадром.</span><span>ТВОЯ КОЛЛЕКЦИЯ · СОХРАНЯЕТСЯ В ЭТОМ БРАУЗЕРЕ</span></footer></main>
-<dialog id="idea-dialog"><form id="idea-form"><div class="dialog-top"><p class="eyebrow">СОХРАНИ ИСКРУ</p><button type="button" class="btn close" aria-label="Закрыть">×</button></div><h2>Новая <em>идея</em></h2><label>Название<input class="form-control" name="title" required maxlength="80" placeholder="Например, утро сквозь тюль"></label><label>Что будет в кадре?<textarea class="form-control" name="description" required maxlength="600" rows="3" placeholder="Свет, настроение, детали…"></textarea></label><label>Категория<select class="form-select" name="tag"><option>Свет</option><option>Портрет</option><option>Локация</option><option>Детали</option></select></label><label>Фото-референс · по желанию<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><p class="hint">Фото хранится только в этом браузере. До 5 МБ.</p><button class="btn primary wide">Сохранить идею →</button></form></dialog>
-<dialog id="shoot-dialog"><form id="shoot-form"><div class="dialog-top"><p class="eyebrow">МЕСТО ДЛЯ НОВОЙ ИСТОРИИ</p><button type="button" class="btn close" aria-label="Закрыть">×</button></div><h2>Новая <em>съёмка</em></h2><label>Название<input class="form-control" name="title" required maxlength="80" placeholder="Портреты на рассвете"></label><label>Дата и время<input class="form-control" type="datetime-local" name="date" required></label><label>Место<input class="form-control" name="location" required maxlength="150" placeholder="Студия, адрес или точка встречи"></label><label>Заметки<textarea class="form-control" name="notes" rows="3" maxlength="600" placeholder="Образы, контакты, важные детали…"></textarea></label><button class="btn primary wide">Добавить в план →</button></form></dialog><dialog id="location-dialog"><form id="location-form"><input type="hidden" name="id"><div class="dialog-top"><p class="eyebrow">НОВАЯ ТОЧКА НА ТВОЕЙ КАРТЕ</p><button type="button" class="btn close" aria-label="Закрыть">×</button></div><h2 id="location-dialog-title">Сохранить <em>место</em></h2><label>Название<input class="form-control" name="title" required maxlength="80" placeholder="Оранжерея с большими окнами"></label><label>Адрес или ориентир<input class="form-control" name="address" required maxlength="200" placeholder="Улица, вход или как найти место"></label><label>Тип<select class="form-select" name="kind"><option>Природа</option><option>Город</option><option>Студия</option><option>Интерьер</option></select></label><label>Когда и какой свет?<input class="form-control" name="light" maxlength="160" placeholder="Мягкое утро, окна на восток…"></label><label>Заметки<textarea class="form-control" name="notes" maxlength="600" rows="3" placeholder="Доступ, стоимость, что взять с собой…"></textarea></label><label>Фото места · по желанию<input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><p class="hint">До 5 МБ. При редактировании пустое поле сохраняет прежнее фото.</p><button type="submit" class="btn primary wide">Сохранить локацию →</button></form></dialog><div id="status" role="status" aria-live="polite"></div></body></html>
+      <section id="cost-panel" hidden>
+        <div class="toolbar">
+          <div>
+            <p class="eyebrow">ПЛАНИРУЙ БЕЗ ДОГАДОК</p>
+            <h2>Сколько стоит <em>твоя работа?</em></h2>
+          </div>
+        </div>
+        <div class="cost-layout">
+          <form id="cost-form" class="paper-panel">
+            <p class="section-label">01 / СЪЁМКА И РАСХОДЫ</p>
+            <div class="field-grid">
+              <label
+                >Длительность, ч<input
+                  class="form-control"
+                  name="hours"
+                  type="number"
+                  min="0"
+                  max="1000"
+                  step="0.5"
+                  value="2"
+                  required
+              /></label>
+              <label
+                >Ставка, ₽/ч<input
+                  class="form-control"
+                  name="rate"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="1"
+                  value="3500"
+                  required
+              /></label>
+              <label
+                >Студия, ₽<input
+                  class="form-control"
+                  name="studio"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="1"
+                  value="0"
+                  required
+              /></label>
+              <label
+                >Дорога, ₽<input
+                  class="form-control"
+                  name="travel"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="1"
+                  value="0"
+                  required
+              /></label>
+              <label
+                >Аренда техники, ₽<input
+                  class="form-control"
+                  name="gear"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="1"
+                  value="0"
+                  required
+              /></label>
+              <label
+                >Количество фото<input
+                  class="form-control"
+                  name="photos"
+                  type="number"
+                  min="0"
+                  max="100000"
+                  step="1"
+                  value="20"
+                  required
+              /></label>
+              <label
+                >Ретушь, ₽/фото<input
+                  class="form-control"
+                  name="retouch"
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="1"
+                  value="150"
+                  required
+              /></label>
+              <label
+                >Скидка, %<input
+                  class="form-control"
+                  name="discount"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value="0"
+                  required
+              /></label>
+            </div>
+            <p id="cost-error" class="login-error" role="alert"></p>
+            <button type="submit" class="btn primary">
+              Сохранить расчёт →
+            </button>
+            <p class="hint">
+              Последний сохранённый расчёт останется после перезагрузки.
+            </p>
+          </form>
+          <aside class="cost-summary paper-panel" aria-label="Смета">
+            <span class="paper-star" aria-hidden="true"></span>
+            <p class="eyebrow">ТВОЯ СМЕТА</p>
+            <h3>За кадром —<br /><em>твоя работа.</em></h3>
+            <dl id="cost-breakdown"></dl>
+            <div class="cost-total">
+              <span>Итого</span
+              ><output id="cost-total" aria-live="polite">10 000 ₽</output>
+            </div>
+            <p class="hint">
+              Предварительный расчёт в рублях. Налоги и дополнительные расходы
+              не включены автоматически.
+            </p>
+          </aside>
+        </div>
+      </section>
+      <section id="locations-panel" hidden>
+        <div class="toolbar">
+          <div>
+            <p class="eyebrow">МЕСТА, В КОТОРЫЕ ХОЧЕТСЯ ВЕРНУТЬСЯ</p>
+            <h2>Твой атлас <em>локаций</em></h2>
+          </div>
+          <button id="add-location" class="btn primary">
+            ＋ Сохранить место
+          </button>
+        </div>
+        <div class="location-tools">
+          <input
+            id="location-search"
+            class="form-control"
+            type="search"
+            placeholder="Название, адрес, свет…"
+            aria-label="Поиск локаций"
+          /><select
+            id="location-filter"
+            class="form-select"
+            aria-label="Тип локации"
+          >
+            <option value="">Все места</option>
+            <option>Природа</option>
+            <option>Город</option>
+            <option>Студия</option>
+            <option>Интерьер</option>
+          </select>
+        </div>
+        <div id="locations" class="grid"></div>
+      </section>
+      <section id="brief-panel" hidden>
+        <div class="toolbar">
+          <div>
+            <p class="eyebrow">НЕ ЖДИ ВДОХНОВЕНИЯ — ПОПРОБУЙ</p>
+            <h2>Маленький <em>творческий вызов</em></h2>
+          </div>
+        </div>
+        <div class="brief-layout">
+          <form id="brief-form" class="brief-controls">
+            <label
+              >Что хочется снимать?<select class="form-select" id="brief-genre">
+                <option>Любой жанр</option>
+                <option>Портрет</option>
+                <option>Предметы</option>
+                <option>Прогулка</option>
+              </select></label
+            ><button class="btn primary" type="submit">
+              Придумать задание ✧
+            </button>
+            <p class="hint">
+              Случайное сочетание темы, света и ограничения. Работает без AI и
+              интернета.
+            </p>
+          </form>
+          <article id="brief-result" class="brief-paper" aria-live="polite">
+            <span class="paper-star" aria-hidden="true"></span>
+            <p class="eyebrow">ПУСТОЙ ЛИСТ — ТОЖЕ НАЧАЛО</p>
+            <h3>А что, <em>если…</em></h3>
+            <p>Выбери жанр и получи небольшое задание для следующей съёмки.</p>
+          </article>
+        </div>
+      </section>
+      <footer>
+        <span>Для всего, что однажды станет кадром.</span
+        ><span>ТВОЯ КОЛЛЕКЦИЯ · СОХРАНЯЕТСЯ В ЭТОМ БРАУЗЕРЕ</span>
+      </footer>
+    </main>
+    <dialog id="idea-dialog">
+      <form id="idea-form">
+        <div class="dialog-top">
+          <p class="eyebrow">СОХРАНИ ИСКРУ</p>
+          <button type="button" class="btn close" aria-label="Закрыть">
+            ×
+          </button>
+        </div>
+        <h2>Новая <em>идея</em></h2>
+        <label
+          >Название<input
+            class="form-control"
+            name="title"
+            required
+            maxlength="80"
+            placeholder="Например, утро сквозь тюль" /></label
+        ><label
+          >Что будет в кадре?<textarea
+            class="form-control"
+            name="description"
+            required
+            maxlength="600"
+            rows="3"
+            placeholder="Свет, настроение, детали…"
+          ></textarea></label
+        ><label
+          >Категория<select class="form-select" name="tag">
+            <option>Свет</option>
+            <option>Портрет</option>
+            <option>Локация</option>
+            <option>Детали</option>
+          </select></label
+        ><label
+          >Фото-референс · по желанию<input
+            class="form-control"
+            type="file"
+            name="photo"
+            accept="image/jpeg,image/png,image/webp"
+        /></label>
+        <p class="hint">Фото хранится только в этом браузере. До 5 МБ.</p>
+        <button class="btn primary wide">Сохранить идею →</button>
+      </form>
+    </dialog>
+    <dialog id="shoot-dialog">
+      <form id="shoot-form">
+        <div class="dialog-top">
+          <p class="eyebrow">МЕСТО ДЛЯ НОВОЙ ИСТОРИИ</p>
+          <button type="button" class="btn close" aria-label="Закрыть">
+            ×
+          </button>
+        </div>
+        <h2>Новая <em>съёмка</em></h2>
+        <label
+          >Название<input
+            class="form-control"
+            name="title"
+            required
+            maxlength="80"
+            placeholder="Портреты на рассвете" /></label
+        ><label
+          >Дата и время<input
+            class="form-control"
+            type="datetime-local"
+            name="date"
+            required /></label
+        ><label
+          >Место<input
+            class="form-control"
+            name="location"
+            required
+            maxlength="150"
+            placeholder="Студия, адрес или точка встречи" /></label
+        ><label
+          >Заметки<textarea
+            class="form-control"
+            name="notes"
+            rows="3"
+            maxlength="600"
+            placeholder="Образы, контакты, важные детали…"
+          ></textarea></label
+        ><button class="btn primary wide">Добавить в план →</button>
+      </form>
+    </dialog>
+    <dialog id="location-dialog">
+      <form id="location-form">
+        <input type="hidden" name="id" />
+        <div class="dialog-top">
+          <p class="eyebrow">НОВАЯ ТОЧКА НА ТВОЕЙ КАРТЕ</p>
+          <button type="button" class="btn close" aria-label="Закрыть">
+            ×
+          </button>
+        </div>
+        <h2 id="location-dialog-title">Сохранить <em>место</em></h2>
+        <label
+          >Название<input
+            class="form-control"
+            name="title"
+            required
+            maxlength="80"
+            placeholder="Оранжерея с большими окнами" /></label
+        ><label
+          >Адрес или ориентир<input
+            class="form-control"
+            name="address"
+            required
+            maxlength="200"
+            placeholder="Улица, вход или как найти место" /></label
+        ><label
+          >Тип<select class="form-select" name="kind">
+            <option>Природа</option>
+            <option>Город</option>
+            <option>Студия</option>
+            <option>Интерьер</option>
+          </select></label
+        ><label
+          >Когда и какой свет?<input
+            class="form-control"
+            name="light"
+            maxlength="160"
+            placeholder="Мягкое утро, окна на восток…" /></label
+        ><label
+          >Заметки<textarea
+            class="form-control"
+            name="notes"
+            maxlength="600"
+            rows="3"
+            placeholder="Доступ, стоимость, что взять с собой…"
+          ></textarea></label
+        ><label
+          >Фото места · по желанию<input
+            class="form-control"
+            type="file"
+            name="photo"
+            accept="image/jpeg,image/png,image/webp"
+        /></label>
+        <p class="hint">
+          До 5 МБ. При редактировании пустое поле сохраняет прежнее фото.
+        </p>
+        <button type="submit" class="btn primary wide">
+          Сохранить локацию →
+        </button>
+      </form>
+    </dialog>
+    <div id="status" role="status" aria-live="polite"></div>
+  </body>
+</html>
