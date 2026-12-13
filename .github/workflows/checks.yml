@@ -12,6 +12,20 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: photo
+          POSTGRES_PASSWORD: photo-test
+          POSTGRES_DB: photo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U photo -d photo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,7 +37,13 @@ jobs:
       - run: npm run audit:source
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
+      - name: Verify the API with PostgreSQL
+        run: npm run test:postgres
+        env:
+          PG_TEST_URL: postgresql://photo:photo-test@127.0.0.1:5432/photo_test
       - run: npm run build
+      - name: Validate browser test configuration
+        run: npx playwright test --list
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - name: Build deployment image

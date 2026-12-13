@@ -1075,3 +1075,16 @@ dialog h2 {
   background: #e0ddc2;
   border-color: #b9b074;
 }
+/* Registration guidance stays readable without competing with form controls. */
+.email-hint {
+  margin: 0.6rem 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.email-demo {
+  margin-bottom: 1rem;
+}
+.email-demo .btn {
+  width: 100%;
+  white-space: normal;
+}

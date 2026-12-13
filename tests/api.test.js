@@ -5,17 +5,83 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
 import { createApplication } from "../server/index.js";
 
 const password = "Only-for-tests-123!";
+const pgTestUrl = process.env.PG_TEST_URL || undefined;
+
+// Refuse any non-local or non-test target before opening a database connection.
+function checkedPgTestOptions(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(
+      "PG_TEST_URL must be a loopback PostgreSQL test database URL.",
+    );
+  }
+  let database, user, secret;
+  try {
+    database = decodeURIComponent(url.pathname.slice(1));
+    user = decodeURIComponent(url.username);
+    secret = decodeURIComponent(url.password);
+  } catch {
+    throw new Error("PG_TEST_URL contains invalid URL encoding.");
+  }
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname.toLowerCase()) ||
+    !/^[a-z][a-z0-9_]*_test$/.test(database) ||
+    !user ||
+    url.hash ||
+    [...url.searchParams].some(
+      ([key, value]) => key !== "sslmode" || value !== "disable",
+    )
+  )
+    throw new Error(
+      "PG_TEST_URL is allowed only for a loopback PostgreSQL database whose name ends in _test.",
+    );
+  return {
+    host: url.hostname.replace(/^\[|\]$/g, ""),
+    port: Number(url.port) || 5432,
+    user,
+    password: secret,
+    database,
+    ssl: false,
+    max: 2,
+  };
+}
+const pgOptions = pgTestUrl ? checkedPgTestOptions(pgTestUrl) : null;
+if (!pgTestUrl && process.env.DATABASE_URL)
+  throw new Error(
+    "API tests refuse DATABASE_URL. Unset it or use an explicit loopback PG_TEST_URL test database.",
+  );
+
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), "photo-test-"));
   const dbFile = join(dir, "test.sqlite");
+  const namespace = randomUUID();
+  const createdUsers = new Set();
   let server;
   let base;
+  let inspectionPool;
   const bindings = new Map();
+  async function pgPool() {
+    if (!inspectionPool) {
+      const { default: pg } = await import("pg");
+      inspectionPool = new pg.Pool(pgOptions);
+    }
+    return inspectionPool;
+  }
   async function start() {
-    server = createApplication({ dbFile, origin: "http://test.local" });
+    server = await createApplication({
+      dbFile,
+      origin: "http://test.local",
+      production: false,
+      databaseUrl: process.env.PG_TEST_URL || undefined,
+      requireRemoteDatabase: false,
+    });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     base = "http://127.0.0.1:" + server.address().port;
@@ -26,12 +92,22 @@ async function fixture(t) {
       server.closeAllConnections();
       await once(server, "close");
     }
+    if (server) await server.closeDatabase();
   }
-  await start();
   t.after(async () => {
-    await stop();
-    await rm(dir, { recursive: true, force: true });
+    try {
+      await stop();
+      if (pgOptions && createdUsers.size) {
+        const pool = await pgPool();
+        for (const userId of createdUsers)
+          await pool.query("DELETE FROM users WHERE id=$1", [userId]);
+      }
+    } finally {
+      if (inspectionPool) await inspectionPool.end();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
+  await start();
   async function request(
     path,
     {
@@ -58,16 +134,24 @@ async function fixture(t) {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return {
-      status: response.status,
-      headers: response.headers,
-      data: await response.json().catch(() => ({})),
-    };
+    const data = await response.json().catch(() => ({}));
+    if (
+      path === "/api/auth/register" &&
+      response.status === 201 &&
+      data.user?.id
+    )
+      createdUsers.add(data.user.id);
+    return { status: response.status, headers: response.headers, data };
   }
   async function register(email) {
+    const [local, domain] = email.split("@");
     const result = await request("/api/auth/register", {
       method: "POST",
-      body: { email, password, name: "Тестовый фотограф" },
+      body: {
+        email: `${local}-${namespace}@${domain}`,
+        password,
+        name: "Тестовый фотограф",
+      },
     });
     assert.equal(result.status, 201);
     const cookie = result.headers.get("set-cookie").split(";")[0];
@@ -78,9 +162,23 @@ async function fixture(t) {
     bindings.set(cookie, binding);
     return { cookie, user: result.data.user, binding };
   }
+  async function inspectUser(userId) {
+    if (pgOptions) {
+      const pool = await pgPool();
+      return (await pool.query("SELECT * FROM users WHERE id=$1", [userId]))
+        .rows[0];
+    }
+    const db = new DatabaseSync(dbFile);
+    try {
+      return db.prepare("SELECT * FROM users WHERE id=?").get(userId);
+    } finally {
+      db.close();
+    }
+  }
   return {
     request,
     register,
+    inspectUser,
     dbFile,
     restart: async () => {
       await stop();
@@ -113,12 +211,10 @@ test("register, hashed passwords, session and logout", async (t) => {
   const a = await f.register("first@example.test");
   const me = await f.request("/api/auth/me", { cookie: a.cookie });
   assert.equal(me.data.user.id, a.user.id);
-  const db = new DatabaseSync(f.dbFile);
-  const row = db.prepare("SELECT * FROM users").get();
+  const row = await f.inspectUser(a.user.id);
   assert.notEqual(row.password_hash, password);
   assert.equal(row.password_hash.length, 128);
   assert.equal(row.salt.length, 32);
-  db.close();
   const logout = await f.request("/api/auth/logout", {
     method: "POST",
     cookie: a.cookie,
@@ -261,24 +357,37 @@ test("login rate limit prevents unlimited password guesses", async (t) => {
 });
 test("production refuses missing HTTPS origin and issues Secure cookies", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "photo-secure-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  assert.throws(
+  let server;
+  t.after(async () => {
+    if (server?.listening) {
+      server.close();
+      server.closeAllConnections();
+      await once(server, "close");
+    }
+    if (server) await server.closeDatabase();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await assert.rejects(
     () =>
-      createApplication({ dbFile: join(dir, "a.sqlite"), production: true }),
+      createApplication({
+        dbFile: join(dir, "a.sqlite"),
+        databaseUrl: null,
+        production: true,
+        origin: null,
+      }),
     /HTTPS APP_ORIGIN/,
   );
-  const server = createApplication({
+  // Production PostgreSQL correctly refuses loopback. Cookie policy is tested
+  // with an isolated temporary SQLite database even during the PG suite.
+  server = await createApplication({
     dbFile: join(dir, "b.sqlite"),
+    databaseUrl: null,
+    requireRemoteDatabase: false,
     production: true,
     origin: "https://example.test",
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(async () => {
-    server.close();
-    server.closeAllConnections();
-    await once(server, "close");
-  });
   const response = await fetch(
     "http://127.0.0.1:" + server.address().port + "/api/auth/register",
     {
@@ -385,4 +494,77 @@ test("stale tab cannot log out the newer account", async (t) => {
     (await f.request("/api/auth/me", { cookie: b.cookie })).data.user.id,
     b.user.id,
   );
+});
+
+test("concurrent first reads and same-revision writes are atomic", async (t) => {
+  const f = await fixture(t);
+  const a = await f.register("concurrent@example.test");
+  const [first, second] = await Promise.all([
+    f.request("/api/collection", { cookie: a.cookie }),
+    f.request("/api/collection", { cookie: a.cookie }),
+  ]);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(first.data.revision, 0);
+  assert.equal(second.data.revision, 0);
+  assert.deepEqual(
+    first.data.data,
+    second.data.data,
+    "both initial reads see the same persisted seed",
+  );
+  const left = structuredClone(first.data),
+    right = structuredClone(second.data);
+  left.data.ideas[0].title = "Concurrent one";
+  right.data.ideas[0].title = "Concurrent two";
+  const results = await Promise.all([
+    f.request("/api/collection", {
+      method: "PUT",
+      cookie: a.cookie,
+      body: left,
+    }),
+    f.request("/api/collection", {
+      method: "PUT",
+      cookie: a.cookie,
+      body: right,
+    }),
+  ]);
+  assert.deepEqual(results.map((result) => result.status).sort(), [200, 409]);
+  const winner = results.find((result) => result.status === 200);
+  const actual = await f.request("/api/collection", { cookie: a.cookie });
+  assert.equal(actual.data.revision, 1);
+  assert.deepEqual(actual.data.data, winner.data.data);
+});
+
+test("duplicate registration returns conflict without altering the existing account", async (t) => {
+  const f = await fixture(t);
+  const a = await f.register("duplicate@example.test");
+  const result = await f.request("/api/auth/register", {
+    method: "POST",
+    body: {
+      email: `  ${a.user.email.toUpperCase()}  `,
+      password,
+      name: "Another name",
+    },
+  });
+  assert.equal(result.status, 409);
+  assert.equal(result.headers.get("set-cookie"), null);
+  const me = await f.request("/api/auth/me", { cookie: a.cookie });
+  assert.equal(me.data.user.id, a.user.id);
+  assert.equal(me.data.user.name, a.user.name);
+});
+
+test("PostgreSQL test target guard rejects remote hosts, ordinary databases and host overrides", () => {
+  for (const target of [
+    "postgresql://test:test@db.example.org/photo_test",
+    "postgresql://test:test@127.0.0.1/production",
+    "postgresql://test:test@127.0.0.1/photo_test?host=db.example.org",
+    "postgresql://test:test@127.0.0.1/photo_test?sslmode=no-verify",
+  ])
+    assert.throws(() => checkedPgTestOptions(target), /PG_TEST_URL/);
+  const local = checkedPgTestOptions(
+    "postgresql://test:test@127.0.0.1:55432/photo_test",
+  );
+  assert.equal(local.host, "127.0.0.1");
+  assert.equal(local.database, "photo_test");
+  assert.equal(local.ssl, false);
 });

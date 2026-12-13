@@ -43,7 +43,7 @@ test("existing SQLite sessions gain a stable context without deleting users or s
     await rm(dir, { recursive: true, force: true });
   });
   async function start() {
-    server = createApplication({
+    server = await createApplication({
       dbFile: file,
       origin: "http://migration.local",
     });

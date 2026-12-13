@@ -59,10 +59,24 @@
             name="email"
             type="email"
             autocomplete="username"
-            placeholder="name@example.com"
+            placeholder="photo-123@example.test"
+            aria-describedby="email-hint register-email-help"
             required
             maxlength="120"
-          /><label for="login-password">Пароль</label
+          />
+          <p id="email-hint" class="email-hint">
+            Почта нужна только как логин. Письма не отправляются.
+          </p>
+          <div id="register-email-help" class="email-demo" hidden>
+            <p class="email-hint">
+              Можно указать вымышленную почту. Адрес должен быть уникальным.
+              Сохрани его и пароль для следующего входа.
+            </p>
+            <button type="button" class="btn" id="generate-email">
+              Придумать тестовую почту
+            </button>
+          </div>
+          <label for="login-password">Пароль</label
           ><input
             class="form-control"
             id="login-password"
@@ -81,8 +95,9 @@
         </form>
         <div class="demo-note">
           <p>
-            Настоящий аккаунт. Пароль — от 10 символов.<br />Твои записи
-            хранятся на сервере и доступны только после входа.
+            Учебная демоверсия: используй вымышленные имя и почту.<br />Пароль —
+            от 10 символов. Твои записи хранятся на сервере и доступны только
+            после входа.
           </p>
         </div>
       </div>

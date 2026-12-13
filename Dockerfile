@@ -2,12 +2,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
-COPY index.html ./
-COPY src ./src
-COPY shared ./shared
-COPY assets ./assets
-COPY server ./server
-COPY scripts ./scripts
+COPY . .
 RUN npm run build && mkdir -p /var/data && chown -R node:node /app /var/data
 USER node
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/var/data/photo.sqlite

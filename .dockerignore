@@ -1,9 +1,15 @@
-node_modules
-vendor
-.data
-.git
-.env
-.env.*
-test-results
-playwright-report
-*.sqlite*
+# Only runtime sources enter the image, even when local secrets or test data exist.
+**
+!package.json
+!package-lock.json
+!index.html
+!src/
+!src/**
+!shared/
+!shared/**
+!assets/
+!assets/**
+!server/
+!server/**
+!scripts/
+!scripts/**

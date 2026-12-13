@@ -20,42 +20,41 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 const sessionAge = 7 * 24 * 60 * 60 * 1000;
 const publicUser = (row) =>
   row ? { id: row.id, email: row.email, name: row.name } : null;
-export function createAuthService(db, { secure = false } = {}) {
+export function createAuthService(store, { secure = false } = {}) {
   const cookie = (token, age) =>
     `photo_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${secure ? "; Secure" : ""}`;
-  function sessionContext(req) {
+  async function sessionContext(req) {
     const token = (req.headers.cookie || "")
       .split(";")
       .map((part) => part.trim())
       .find((part) => part.startsWith("photo_session="))
       ?.slice(14);
     if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-    const row = db
-      .prepare(
-        "SELECT users.*, sessions.context_id AS session_context FROM sessions JOIN users ON sessions.user_id=users.id WHERE token_hash=? AND expires_at>?",
-      )
-      .get(digest(token), Date.now());
+    const row = await store.findSession(digest(token), Date.now());
     return row ? { user: publicUser(row), context: row.session_context } : null;
   }
-  function establish(res, user) {
+  async function establish(res, user) {
     const token = randomBytes(32).toString("hex");
-    db.prepare("DELETE FROM sessions WHERE expires_at<=?").run(Date.now());
+    await store.deleteExpiredSessions(Date.now());
     const context = randomUUID();
-    db.prepare(
-      "INSERT INTO sessions(token_hash,user_id,expires_at,context_id) VALUES(?,?,?,?)",
-    ).run(digest(token), user.id, Date.now() + sessionAge, context);
+    await store.insertSession({
+      tokenHash: digest(token),
+      userId: user.id,
+      expiresAt: Date.now() + sessionAge,
+      context,
+    });
     res.setHeader("Set-Cookie", cookie(token, sessionAge / 1000));
     return { user: publicUser(user), context };
   }
   return {
-    current(req) {
-      return sessionContext(req)?.user || null;
+    async current(req) {
+      return (await sessionContext(req))?.user || null;
     },
-    describe(req) {
-      return sessionContext(req) || { user: null, context: null };
+    async describe(req) {
+      return (await sessionContext(req)) || { user: null, context: null };
     },
-    requireContext(req) {
-      const current = sessionContext(req);
+    async requireContext(req) {
+      const current = await sessionContext(req);
       if (!current)
         throw new HttpError(
           401,
@@ -72,8 +71,8 @@ export function createAuthService(db, { secure = false } = {}) {
         );
       return current;
     },
-    require(req) {
-      const user = sessionContext(req)?.user;
+    async require(req) {
+      const user = (await sessionContext(req))?.user;
       if (!user)
         throw new HttpError(
           401,
@@ -87,16 +86,15 @@ export function createAuthService(db, { secure = false } = {}) {
       const hash = (await scrypt(password, salt, 64)).toString("hex");
       const user = { id: randomUUID(), email, name };
       try {
-        db.prepare("INSERT INTO users VALUES(?,?,?,?,?,?)").run(
-          user.id,
-          email,
-          name,
-          hash,
+        await store.insertUser({
+          ...user,
+          passwordHash: hash,
           salt,
-          Date.now(),
-        );
+          createdAt: Date.now(),
+        });
       } catch (error) {
         if (
+          error.code === "23505" ||
           String(error.code).includes("CONSTRAINT") ||
           String(error.message).includes("UNIQUE")
         )
@@ -110,22 +108,19 @@ export function createAuthService(db, { secure = false } = {}) {
     },
     async login(res, body) {
       const { email, password } = credentials(body);
-      const row = db.prepare("SELECT * FROM users WHERE email=?").get(email);
+      const row = await store.findUserByEmail(email);
       const hash = await scrypt(password, row?.salt || "dummy-user-salt", 64);
       if (!row || !timingSafeEqual(hash, Buffer.from(row.password_hash, "hex")))
         throw new HttpError(401, "Почта или пароль не подошли.");
       return establish(res, row);
     },
-    logout(req, res) {
+    async logout(req, res) {
       const token = (req.headers.cookie || "")
         .split(";")
         .map((part) => part.trim())
         .find((part) => part.startsWith("photo_session="))
         ?.slice(14);
-      if (token)
-        db.prepare("DELETE FROM sessions WHERE token_hash=?").run(
-          digest(token),
-        );
+      if (token) await store.deleteSession(digest(token));
       res.setHeader("Set-Cookie", cookie("", 0));
       return { ok: true };
     },

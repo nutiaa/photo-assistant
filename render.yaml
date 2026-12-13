@@ -2,19 +2,15 @@ services:
   - type: web
     name: photo-assistant
     runtime: docker
-    plan: starter
-    autoDeploy: false
+    plan: free
+    autoDeployTrigger: "off"
     healthCheckPath: /api/health
-    disk:
-      name: photo-assistant-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DATABASE_PATH
-        value: /var/data/photo.sqlite
+      - key: DATABASE_URL
+        sync: false
+      - key: REQUIRE_REMOTE_DATABASE
+        value: "true"
       - key: PORT
         value: 3000
-      - key: APP_ORIGIN
-        sync: false

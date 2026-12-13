@@ -25,6 +25,7 @@ function mode(value) {
   registering = value;
   $("#register-name-label").hidden = !value;
   $("#register-name").required = value;
+  $("#register-email-help").hidden = !value;
   $("#mode-login").setAttribute("aria-pressed", String(!value));
   $("#mode-register").setAttribute("aria-pressed", String(value));
   $("#login-password").autocomplete = value
@@ -37,6 +38,12 @@ function mode(value) {
 }
 $("#mode-login").addEventListener("click", () => mode(false));
 $("#mode-register").addEventListener("click", () => mode(true));
+$("#generate-email").addEventListener("click", () => {
+  $("#login-email").value =
+    `photo-${crypto.randomUUID().replaceAll("-", "")}@example.test`;
+  $("#login-error").textContent = "";
+  $("#login-email").focus();
+});
 function showWorkspace(visible) {
   $("#auth-screen").hidden = visible;
   $("#workspace").hidden = !visible;

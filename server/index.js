@@ -2,7 +2,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, dirname, extname, sep, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openDatabase } from "./database.js";
+import { openStore } from "./store.js";
 import { createAuthService } from "./auth.js";
 import { HttpError } from "./errors.js";
 import { securityHeaders, checkOrigin, createRateLimiter } from "./security.js";
@@ -38,19 +38,32 @@ async function body(req) {
     throw new HttpError(400, "Некорректный JSON.");
   }
 }
-export function createApplication({
+export async function createApplication({
   dbFile = process.env.DATABASE_PATH || resolve(root, ".data/photo.sqlite"),
   port = Number(process.env.PORT) || 3000,
   production = process.env.NODE_ENV === "production",
-  origin = process.env.APP_ORIGIN,
+  origin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL,
+  databaseUrl = process.env.DATABASE_URL,
+  requireRemoteDatabase = process.env.REQUIRE_REMOTE_DATABASE === "true",
 } = {}) {
-  if (production && (!origin || !origin.startsWith("https://")))
+  let appOrigin;
+  try {
+    appOrigin = origin ? new URL(origin).origin : undefined;
+  } catch {
+    throw Error("A valid APP_ORIGIN or RENDER_EXTERNAL_URL is required.");
+  }
+  if (production && (!appOrigin || !appOrigin.startsWith("https://")))
     throw Error("Production requires HTTPS APP_ORIGIN.");
-  const db = openDatabase(dbFile),
-    auth = createAuthService(db, { secure: production });
+  const store = await openStore({
+      dbFile,
+      databaseUrl,
+      requireRemote: requireRemoteDatabase,
+      production,
+    }),
+    auth = createAuthService(store, { secure: production });
   const allowed = new Set(
-    origin
-      ? [new URL(origin).origin]
+    appOrigin
+      ? [appOrigin]
       : [`http://127.0.0.1:${port}`, `http://localhost:${port}`],
   );
   const limit = createRateLimiter();
@@ -76,10 +89,10 @@ export function createApplication({
               process.env.RENDER_GIT_COMMIT || process.env.APP_REVISION || null,
           });
         if (path === "/api/auth/me" && req.method === "GET")
-          return json(200, auth.describe(req));
+          return json(200, await auth.describe(req));
         if (path === "/api/auth/logout" && req.method === "POST") {
-          auth.requireContext(req);
-          return json(200, auth.logout(req, res));
+          await auth.requireContext(req);
+          return json(200, await auth.logout(req, res));
         }
         if (
           (path === "/api/auth/login" || path === "/api/auth/register") &&
@@ -95,20 +108,13 @@ export function createApplication({
           );
         }
         if (path === "/api/collection") {
-          const { user, context } = auth.requireContext(req);
+          const { user, context } = await auth.requireContext(req);
           if (req.method === "GET") {
-            let row = db
-              .prepare("SELECT * FROM collections WHERE user_id=?")
-              .get(user.id);
-            if (!row) {
-              const initial = createInitialCollection();
-              db.prepare("INSERT INTO collections VALUES(?,?,0,?)").run(
-                user.id,
-                JSON.stringify(initial),
-                Date.now(),
-              );
-              row = { data_json: JSON.stringify(initial), revision: 0 };
-            }
+            const row = await store.getOrCreateCollection(
+              user.id,
+              JSON.stringify(createInitialCollection()),
+              Date.now(),
+            );
             return json(200, {
               userId: user.id,
               context,
@@ -121,12 +127,13 @@ export function createApplication({
             if (!Number.isInteger(input.revision) || input.revision < 0)
               throw new HttpError(400, "Неверная версия коллекции.");
             const data = validateCollection(input.data);
-            const result = db
-              .prepare(
-                "UPDATE collections SET data_json=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=?",
-              )
-              .run(JSON.stringify(data), Date.now(), user.id, input.revision);
-            if (!result.changes)
+            const changed = await store.updateCollection(
+              user.id,
+              JSON.stringify(data),
+              input.revision,
+              Date.now(),
+            );
+            if (!changed)
               throw new HttpError(
                 409,
                 "Коллекция изменилась в другой вкладке. Данные обновлены, повтори действие.",
@@ -187,16 +194,33 @@ export function createApplication({
       });
     }
   });
-  server.on("close", () => db.close());
+  let closing;
+  server.closeDatabase = () => (closing ||= store.close());
+  server.on("close", () => {
+    server
+      .closeDatabase()
+      .catch(() => console.error("Database shutdown failed."));
+  });
   return server;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
-  const server = createApplication({ port });
+  let server;
+  try {
+    server = await createApplication({ port });
+  } catch {
+    console.error(
+      "Startup failed. Check DATABASE_URL, database availability and HTTPS APP_ORIGIN/RENDER_EXTERNAL_URL in hosting settings.",
+    );
+    process.exit(1);
+  }
   server.listen(port, "0.0.0.0", () => console.log(`http://127.0.0.1:${port}`));
   for (const signal of ["SIGTERM", "SIGINT"])
     process.once(signal, () => {
-      server.close(() => process.exit(0));
+      server.close(async () => {
+        await server.closeDatabase();
+        process.exit(0);
+      });
       setTimeout(() => process.exit(1), 15000).unref();
     });
 }

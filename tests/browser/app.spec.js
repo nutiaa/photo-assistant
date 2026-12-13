@@ -1,5 +1,42 @@
 import { test, expect } from "@playwright/test";
 const password = "Browser-test-password-123";
+test("generated test email supports signup and login, while duplicate address is rejected", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.click("#mode-register");
+  await expect(page.locator("#register-email-help")).toContainText(
+    "вымышленную почту",
+  );
+  await page.click("#generate-email");
+  const first = await page.locator("#login-email").inputValue();
+  await page.click("#generate-email");
+  const email = await page.locator("#login-email").inputValue();
+  expect(email).not.toBe(first);
+  expect(email).toMatch(/^photo-[a-f0-9]{32}@example\.test$/);
+  await page.fill("#register-name", "Тестовый фотограф");
+  await page.fill("#login-password", password);
+  await page.locator("#login-form button[type=submit]").click();
+  await expect(page.locator("#workspace")).toBeVisible();
+  await page.click("#logout");
+  await page.click("#mode-register");
+  await page.fill("#register-name", "Другая запись");
+  await page.fill("#login-email", email.toUpperCase());
+  await page.fill("#login-password", password);
+  const duplicate = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/auth/register") &&
+      response.request().method() === "POST",
+  );
+  await page.locator("#login-form button[type=submit]").click();
+  expect((await duplicate).status()).toBe(409);
+  await expect(page.locator("#workspace")).toBeHidden();
+  await expect(page.locator("#login-error")).toBeVisible();
+  await page.click("#mode-login");
+  await page.locator("#login-form button[type=submit]").click();
+  await expect(page.locator("#workspace")).toBeVisible();
+  await expect(page.locator("#account-name")).toHaveText("Тестовый фотограф");
+});
 async function register(page, label) {
   await page.goto("/");
   await page.click("#mode-register");
