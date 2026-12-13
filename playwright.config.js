@@ -4,7 +4,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? ["github", "html"] : "list",
+  reporter: process.env.CI ? [["github"], ["html"]] : "list",
   use: {
     baseURL: process.env.TEST_BASE_URL || "http://127.0.0.1:3100",
     trace: "retain-on-failure",
