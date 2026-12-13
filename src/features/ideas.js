@@ -123,6 +123,7 @@ export function initIdeas(store) {
   for (const selector of ["#add-top", "#add-idea"])
     $(selector).addEventListener("click", () => $("#idea-dialog").showModal());
   $("#idea-form").addEventListener("submit", async (e) => {
+    const scope = store.capture();
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
@@ -134,17 +135,20 @@ export function initIdeas(store) {
     try {
       const photo = await readPhoto(data.get("photo"));
       if (
-        await store.update((s) =>
-          s.ideas.unshift({
-            id: crypto.randomUUID(),
-            title,
-            description,
-            tag: data.get("tag"),
-            photo,
-            favorite: false,
-            created: Date.now(),
-          }),
-        )
+        (await store.update(
+          (s) =>
+            s.ideas.unshift({
+              id: crypto.randomUUID(),
+              title,
+              description,
+              tag: data.get("tag"),
+              photo,
+              favorite: false,
+              created: Date.now(),
+            }),
+          { scope },
+        )) &&
+        store.isCurrent(scope)
       ) {
         tagFilter = "";
         favoritesOnly = false;
@@ -156,11 +160,16 @@ export function initIdeas(store) {
         announce("Идея сохранена. Пусть станет красивым кадром.");
       }
     } catch (error) {
-      announce(error.message);
+      if (store.isCurrent(scope)) announce(error.message);
     } finally {
-      button.disabled = false;
+      if (store.isCurrent(scope)) button.disabled = false;
     }
   });
 
+  renderIdeas.reset = () => {
+    tagFilter = "";
+    favoritesOnly = false;
+    $("#favorite-filter").setAttribute("aria-pressed", "false");
+  };
   return renderIdeas;
 }

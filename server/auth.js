@@ -23,7 +23,7 @@ const publicUser = (row) =>
 export function createAuthService(db, { secure = false } = {}) {
   const cookie = (token, age) =>
     `photo_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${secure ? "; Secure" : ""}`;
-  function session(req) {
+  function sessionContext(req) {
     const token = (req.headers.cookie || "")
       .split(";")
       .map((part) => part.trim())
@@ -32,26 +32,48 @@ export function createAuthService(db, { secure = false } = {}) {
     if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
     const row = db
       .prepare(
-        "SELECT users.* FROM sessions JOIN users ON sessions.user_id=users.id WHERE token_hash=? AND expires_at>?",
+        "SELECT users.*, sessions.context_id AS session_context FROM sessions JOIN users ON sessions.user_id=users.id WHERE token_hash=? AND expires_at>?",
       )
       .get(digest(token), Date.now());
-    return publicUser(row);
+    return row ? { user: publicUser(row), context: row.session_context } : null;
   }
   function establish(res, user) {
     const token = randomBytes(32).toString("hex");
     db.prepare("DELETE FROM sessions WHERE expires_at<=?").run(Date.now());
-    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
-      digest(token),
-      user.id,
-      Date.now() + sessionAge,
-    );
+    const context = randomUUID();
+    db.prepare(
+      "INSERT INTO sessions(token_hash,user_id,expires_at,context_id) VALUES(?,?,?,?)",
+    ).run(digest(token), user.id, Date.now() + sessionAge, context);
     res.setHeader("Set-Cookie", cookie(token, sessionAge / 1000));
-    return { user: publicUser(user) };
+    return { user: publicUser(user), context };
   }
   return {
-    current: session,
+    current(req) {
+      return sessionContext(req)?.user || null;
+    },
+    describe(req) {
+      return sessionContext(req) || { user: null, context: null };
+    },
+    requireContext(req) {
+      const current = sessionContext(req);
+      if (!current)
+        throw new HttpError(
+          401,
+          "Войди в аккаунт, чтобы открыть свою коллекцию.",
+        );
+      if (
+        req.headers["x-photo-user"] !== current.user.id ||
+        req.headers["x-photo-session"] !== current.context
+      )
+        throw new HttpError(
+          409,
+          "В другой вкладке изменился аккаунт или вход. Действие отменено, обнови страницу.",
+          "SESSION_CHANGED",
+        );
+      return current;
+    },
     require(req) {
-      const user = session(req);
+      const user = sessionContext(req)?.user;
       if (!user)
         throw new HttpError(
           401,

@@ -98,6 +98,7 @@ export function initLocations(store) {
   $("#location-search").addEventListener("input", renderLocations);
   $("#location-filter").addEventListener("change", renderLocations);
   $("#location-form").addEventListener("submit", async (e) => {
+    const scope = store.capture();
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
@@ -123,21 +124,25 @@ export function initLocations(store) {
         photo,
       };
       if (
-        await store.update((s) => {
-          if (!Array.isArray(s.locations)) s.locations = [];
-          const index = s.locations.findIndex((i) => i.id === location.id);
-          if (index >= 0) s.locations[index] = location;
-          else s.locations.unshift(location);
-        })
+        (await store.update(
+          (s) => {
+            if (!Array.isArray(s.locations)) s.locations = [];
+            const index = s.locations.findIndex((i) => i.id === location.id);
+            if (index >= 0) s.locations[index] = location;
+            else s.locations.unshift(location);
+          },
+          { scope },
+        )) &&
+        store.isCurrent(scope)
       ) {
         form.reset();
         $("#location-dialog").close();
         announce("Место сохранено в твоём атласе.");
       }
     } catch (error) {
-      announce(error.message);
+      if (store.isCurrent(scope)) announce(error.message);
     } finally {
-      button.disabled = false;
+      if (store.isCurrent(scope)) button.disabled = false;
     }
   });
 

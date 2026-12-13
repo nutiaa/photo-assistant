@@ -76,9 +76,11 @@ export function createApplication({
               process.env.RENDER_GIT_COMMIT || process.env.APP_REVISION || null,
           });
         if (path === "/api/auth/me" && req.method === "GET")
-          return json(200, { user: auth.current(req) });
-        if (path === "/api/auth/logout" && req.method === "POST")
+          return json(200, auth.describe(req));
+        if (path === "/api/auth/logout" && req.method === "POST") {
+          auth.requireContext(req);
           return json(200, auth.logout(req, res));
+        }
         if (
           (path === "/api/auth/login" || path === "/api/auth/register") &&
           req.method === "POST"
@@ -93,7 +95,7 @@ export function createApplication({
           );
         }
         if (path === "/api/collection") {
-          const user = auth.require(req);
+          const { user, context } = auth.requireContext(req);
           if (req.method === "GET") {
             let row = db
               .prepare("SELECT * FROM collections WHERE user_id=?")
@@ -108,6 +110,8 @@ export function createApplication({
               row = { data_json: JSON.stringify(initial), revision: 0 };
             }
             return json(200, {
+              userId: user.id,
+              context,
               data: JSON.parse(row.data_json),
               revision: row.revision,
             });
@@ -127,7 +131,12 @@ export function createApplication({
                 409,
                 "Коллекция изменилась в другой вкладке. Данные обновлены, повтори действие.",
               );
-            return json(200, { data, revision: input.revision + 1 });
+            return json(200, {
+              userId: user.id,
+              context,
+              data,
+              revision: input.revision + 1,
+            });
           }
         }
         throw new HttpError(404, "Страница API не найдена.");
@@ -168,6 +177,9 @@ export function createApplication({
       res.end(req.method === "HEAD" ? undefined : content);
     } catch (error) {
       json(error instanceof HttpError ? error.status : 500, {
+        ...(error instanceof HttpError && error.code
+          ? { code: error.code }
+          : {}),
         error:
           error instanceof HttpError
             ? error.message

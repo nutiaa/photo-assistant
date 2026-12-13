@@ -13,6 +13,7 @@ async function fixture(t) {
   const dbFile = join(dir, "test.sqlite");
   let server;
   let base;
+  const bindings = new Map();
   async function start() {
     server = createApplication({ dbFile, origin: "http://test.local" });
     server.listen(0, "127.0.0.1");
@@ -33,7 +34,13 @@ async function fixture(t) {
   });
   async function request(
     path,
-    { method = "GET", cookie, body, origin = "http://test.local" } = {},
+    {
+      method = "GET",
+      cookie,
+      body,
+      origin = "http://test.local",
+      binding,
+    } = {},
   ) {
     const response = await fetch(base + path, {
       method,
@@ -41,6 +48,13 @@ async function fixture(t) {
         "Content-Type": "application/json",
         Origin: origin,
         ...(cookie ? { Cookie: cookie } : {}),
+        ...(binding || bindings.get(cookie)
+          ? {
+              "X-Photo-User": (binding || bindings.get(cookie)).userId,
+              "X-Photo-Session":
+                (binding || bindings.get(cookie)).context || "",
+            }
+          : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -56,10 +70,13 @@ async function fixture(t) {
       body: { email, password, name: "Тестовый фотограф" },
     });
     assert.equal(result.status, 201);
-    return {
-      cookie: result.headers.get("set-cookie").split(";")[0],
-      user: result.data.user,
+    const cookie = result.headers.get("set-cookie").split(";")[0];
+    const binding = {
+      userId: result.data.user.id,
+      context: result.data.context,
     };
+    bindings.set(cookie, binding);
+    return { cookie, user: result.data.user, binding };
   }
   return {
     request,
@@ -280,4 +297,92 @@ test("production refuses missing HTTPS origin and issues Secure cookies", async 
   assert.equal(response.status, 201);
   assert.match(response.headers.get("set-cookie"), /; Secure/);
   assert.match(response.headers.get("strict-transport-security"), /max-age/);
+});
+
+test("stale tab binding cannot read or overwrite another account at equal revisions", async (t) => {
+  const f = await fixture(t);
+  const a = await f.register("stale-a@example.test"),
+    b = await f.register("stale-b@example.test");
+  const ca = await f.request("/api/collection", { cookie: a.cookie });
+  const cb = await f.request("/api/collection", { cookie: b.cookie });
+  ca.data.data.ideas[0].title = "Private A";
+  cb.data.data.ideas[0].title = "Private B";
+  const savedA = await f.request("/api/collection", {
+    method: "PUT",
+    cookie: a.cookie,
+    body: ca.data,
+  });
+  const savedB = await f.request("/api/collection", {
+    method: "PUT",
+    cookie: b.cookie,
+    body: cb.data,
+  });
+  assert.equal(savedA.status, 200);
+  assert.equal(savedB.status, 200);
+  ca.data.revision = savedA.data.revision;
+  assert.equal(savedA.data.revision, savedB.data.revision);
+  const read = await f.request("/api/collection", {
+    cookie: b.cookie,
+    binding: a.binding,
+  });
+  assert.equal(read.status, 409);
+  assert.equal(read.data.code, "SESSION_CHANGED");
+  assert(!("data" in read.data));
+  const write = await f.request("/api/collection", {
+    method: "PUT",
+    cookie: b.cookie,
+    binding: a.binding,
+    body: ca.data,
+  });
+  assert.equal(write.status, 409);
+  assert.equal(write.data.code, "SESSION_CHANGED");
+  const after = await f.request("/api/collection", { cookie: b.cookie });
+  assert.deepEqual(after.data.data, savedB.data.data);
+});
+test("re-login to same account invalidates stale session binding", async (t) => {
+  const f = await fixture(t);
+  const a = await f.register("relogin@example.test");
+  const before = await f.request("/api/collection", { cookie: a.cookie });
+  const login = await f.request("/api/auth/login", {
+    method: "POST",
+    body: { email: a.user.email, password },
+  });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const write = await f.request("/api/collection", {
+    method: "PUT",
+    cookie,
+    binding: a.binding,
+    body: before.data,
+  });
+  assert.equal(write.status, 409);
+  assert.equal(write.data.code, "SESSION_CHANGED");
+  assert.equal(
+    (
+      await f.request("/api/collection", {
+        cookie,
+        binding: { userId: a.user.id, context: login.data.context },
+      })
+    ).status,
+    200,
+  );
+});
+
+test("stale tab cannot log out the newer account", async (t) => {
+  const f = await fixture(t);
+  const a = await f.register("logout-a@example.test"),
+    b = await f.register("logout-b@example.test");
+  const result = await f.request("/api/auth/logout", {
+    method: "POST",
+    cookie: b.cookie,
+    binding: a.binding,
+    body: {},
+  });
+  assert.equal(result.status, 409);
+  assert.equal(result.data.code, "SESSION_CHANGED");
+  assert.equal(result.headers.get("set-cookie"), null);
+  assert.equal(
+    (await f.request("/api/auth/me", { cookie: b.cookie })).data.user.id,
+    b.user.id,
+  );
 });

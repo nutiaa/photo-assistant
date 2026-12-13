@@ -44,11 +44,23 @@ function showWorkspace(visible) {
 }
 auth.subscribe(async (user) => {
   showWorkspace(false);
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  document.querySelectorAll("#workspace form, dialog form").forEach((form) => {
+    form.reset();
+    form
+      .querySelectorAll("button[type=submit],button.wide")
+      .forEach((button) => (button.disabled = false));
+  });
+  $("#search").value = "";
+  $("#location-search").value = "";
+  $("#location-filter").value = "";
+  document.querySelector("[data-tab=ideas]").click();
+  for (const render of renders) render.reset?.();
   store.clear();
   if (!user) return;
   try {
-    await store.load();
-    if (auth.user?.id === user.id) {
+    const loaded = await store.load();
+    if (loaded && auth.user?.id === user.id) {
       $("#account-name").textContent = user.name;
       showWorkspace(true);
     }
@@ -110,6 +122,7 @@ try {
   importButton.hidden = !localStorage.getItem("photo-assistant-v1");
 } catch {}
 importButton.addEventListener("click", async () => {
+  const scope = store.capture();
   if (
     !confirm(
       "Добавить записи старой браузерной версии в текущий аккаунт? Старое сохранение останется нетронутым.",
@@ -118,11 +131,53 @@ importButton.addEventListener("click", async () => {
     return;
   try {
     const { readLegacy, mergeLegacy } = await import("./legacy.js");
+    if (!store.isCurrent(scope)) return;
     const data = readLegacy();
     if (!data) return announce("Старое сохранение не найдено.");
-    if (await store.update((next) => mergeLegacy(next, data)))
-      announce("Записи перенесены в текущий аккаунт.");
+    const currentCost = store.state.cost;
+    const differentCost =
+      data.cost &&
+      Object.keys(data.cost).some((key) => data.cost[key] !== currentCost[key]);
+    const { costDefaults } = await import("../shared/schema.js");
+    if (!store.isCurrent(scope)) return;
+    const hasCustomCost = Object.keys(costDefaults).some(
+      (key) => currentCost[key] !== costDefaults[key],
+    );
+    const replaceCost = Boolean(
+      differentCost &&
+        hasCustomCost &&
+        confirm(
+          "В аккаунте уже есть своя смета. Заменить её сметой ИДЗ1? Отмена сохранит текущую смету, остальные записи будут перенесены.",
+        ),
+    );
+    let summary;
+    if (
+      (await store.update(
+        (next) => {
+          summary = mergeLegacy(next, data, { replaceCost });
+        },
+        { scope },
+      )) &&
+      store.isCurrent(scope)
+    ) {
+      const details = summary.conflicts
+        ? " Серверные правки сохранены: " + summary.conflicts + "."
+        : "";
+      const costNote =
+        differentCost && !summary.costImported
+          ? " Текущая смета оставлена без изменений."
+          : "";
+      announce(
+        "Импорт завершён. Добавлено: " +
+          summary.added +
+          ", восстановлено начальных записей: " +
+          summary.restoredSeeds +
+          "." +
+          details +
+          costNote,
+      );
+    }
   } catch (error) {
-    announce(error.message);
+    if (store.isCurrent(scope)) announce(error.message);
   }
 });
