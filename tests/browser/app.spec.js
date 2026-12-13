@@ -78,8 +78,58 @@ test("smoke: register, create idea, filter, refresh, logout and denied access", 
   await expect(page.locator(".idea h3").first()).toHaveText("Зеркало в лесу");
   await page.click("#logout");
   await expect(page.locator("#auth-screen")).toBeVisible();
-  const response = await page.request.get("/api/collection");
-  expect(response.status()).toBe(401);
+  await expect(page.locator("#login-email")).toBeEnabled();
+  const status = await page.evaluate(async () => {
+    const response = await fetch("/api/collection");
+    return response.status;
+  });
+  expect(status).toBe(401);
+});
+test("pending logout blocks another login until its cookie response completes", async ({
+  page,
+}) => {
+  await register(page, "logout-pending");
+  let releaseLogout;
+  let requestStarted;
+  const released = new Promise((resolve) => (releaseLogout = resolve));
+  const started = new Promise((resolve) => (requestStarted = resolve));
+  await page.route("**/api/auth/logout", async (route) => {
+    requestStarted();
+    await released;
+    await route.continue();
+  });
+  try {
+    await page.click("#logout");
+    await started;
+    await expect(page.locator("#auth-screen")).toBeVisible();
+    await expect(page.locator("#login-email")).toHaveValue("");
+    await expect(page.locator("#login-form button[type=submit]")).toHaveText(
+      "Завершаем выход…",
+    );
+    for (const selector of [
+      "#login-email",
+      "#login-password",
+      "#register-name",
+      "#mode-login",
+      "#mode-register",
+      "#generate-email",
+      "#login-form button[type=submit]",
+    ])
+      await expect(page.locator(selector)).toBeDisabled();
+  } finally {
+    releaseLogout();
+  }
+  await expect(page.locator("#login-email")).toBeEnabled();
+  await expect(page.locator("#login-form button[type=submit]")).toHaveText(
+    "Создать аккаунт",
+  );
+  await page.fill("#login-email", "next-draft@example.test");
+  await page.fill("#login-password", password);
+  await page.click("#mode-login");
+  await expect(page.locator("#login-email")).toHaveValue(
+    "next-draft@example.test",
+  );
+  await expect(page.locator("#login-password")).toHaveValue(password);
 });
 test("two browser accounts cannot see each other’s records", async ({
   browser,

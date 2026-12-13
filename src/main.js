@@ -21,6 +21,9 @@ const renders = [
 store.subscribe(() => renders.forEach((render) => render()));
 initNavigation();
 let registering = false;
+let loggingOut = false;
+const signInLabel = () =>
+  registering ? "Создать аккаунт" : "Войти в пространство";
 function mode(value) {
   registering = value;
   $("#register-name-label").hidden = !value;
@@ -32,9 +35,7 @@ function mode(value) {
     ? "new-password"
     : "current-password";
   $("#login-error").textContent = "";
-  $("#login-form button[type=submit]").textContent = value
-    ? "Создать аккаунт"
-    : "Войти в пространство";
+  $("#login-form button[type=submit]").textContent = signInLabel();
 }
 $("#mode-login").addEventListener("click", () => mode(false));
 $("#mode-register").addEventListener("click", () => mode(true));
@@ -77,6 +78,7 @@ auth.subscribe(async (user) => {
 });
 $("#login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (loggingOut) return;
   const button = event.currentTarget.querySelector("button[type=submit]");
   button.disabled = true;
   $("#login-error").textContent = "";
@@ -100,15 +102,23 @@ $("#login-form").addEventListener("submit", async (event) => {
   }
 });
 $("#logout").addEventListener("click", async () => {
+  if (loggingOut) return;
+  loggingOut = true;
+  $("#login-form").reset();
+  const controls = document.querySelectorAll(
+    "#auth-screen input, #auth-screen button",
+  );
+  controls.forEach((control) => (control.disabled = true));
+  $("#login-form button[type=submit]").textContent = "Завершаем выход…";
   try {
     await auth.logout();
-    document
-      .querySelectorAll("dialog[open]")
-      .forEach((dialog) => dialog.close());
-    $("#login-form").reset();
-    $("#login-email").focus();
   } catch (error) {
     announce(error.message);
+  } finally {
+    loggingOut = false;
+    controls.forEach((control) => (control.disabled = false));
+    $("#login-form button[type=submit]").textContent = signInLabel();
+    if (!auth.user) $("#login-email").focus();
   }
 });
 mode(false);
