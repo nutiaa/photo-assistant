@@ -46,7 +46,16 @@ async function register(page, label) {
     `${label}-${crypto.randomUUID()}@example.test`,
   );
   await page.fill("#login-password", password);
+  const response = page.waitForResponse(
+    (result) =>
+      result.url().endsWith("/api/auth/register") &&
+      result.request().method() === "POST",
+  );
   await page.locator("#login-form button[type=submit]").click();
+  expect(
+    (await response).status(),
+    "The test account must be created before checking the workspace",
+  ).toBe(201);
   await expect(page.locator("#workspace")).toBeVisible();
 }
 test("smoke: register, create idea, filter, refresh, logout and denied access", async ({

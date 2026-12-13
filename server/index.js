@@ -45,6 +45,7 @@ export async function createApplication({
   origin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL,
   databaseUrl = process.env.DATABASE_URL,
   requireRemoteDatabase = process.env.REQUIRE_REMOTE_DATABASE === "true",
+  rateLimitOptions,
 } = {}) {
   let appOrigin;
   try {
@@ -66,7 +67,7 @@ export async function createApplication({
       ? [appOrigin]
       : [`http://127.0.0.1:${port}`, `http://localhost:${port}`],
   );
-  const limit = createRateLimiter();
+  const limit = createRateLimiter(rateLimitOptions);
   const server = http.createServer(async (req, res) => {
     securityHeaders(res, production);
     const json = (status, value) => {

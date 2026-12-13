@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: process.env.TEST_BASE_URL
     ? undefined
     : {
-        command: "node server/index.js",
+        command: "node scripts/e2e-server.mjs",
         url: "http://127.0.0.1:3100/api/health",
         reuseExistingServer: false,
         env: {
